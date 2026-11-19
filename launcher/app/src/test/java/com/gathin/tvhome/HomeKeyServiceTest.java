@@ -1,6 +1,13 @@
 package com.gathin.tvhome;
 
 import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -56,5 +63,29 @@ public class HomeKeyServiceTest {
     @Test public void alwaysGoesHomeAfterScreenOnUntilAKey() {
         assertTrue(HomeKeyService.stillArmed(SOON, SOON + HomeKeyService.SCREEN_ON_WINDOW_MS));
         assertFalse(HomeKeyService.stillArmed(SOON, 0));
+    }
+
+    private static final Set<String> INSTALLED_HOMES = new HashSet<>(Arrays.asList(
+            "com.tivo.hydra.app", "com.google.android.apps.tv.launcherx", "com.android.tv.settings",
+            "com.android.settings", "com.gathin.tvhome"));
+
+    @Test public void aSinglePackageStaysOnePackage() {
+        assertEquals(Collections.singleton("com.tivo.hydra.app"),
+                HomeKeyService.redirectPackages("com.tivo.hydra.app", INSTALLED_HOMES, "com.gathin.tvhome"));
+    }
+
+    @Test public void aCommaListIsSplitAndTrimmed() {
+        assertEquals(new HashSet<>(Arrays.asList("com.tivo.hydra.app", "com.google.android.tvlauncher")),
+                HomeKeyService.redirectPackages(" com.tivo.hydra.app , com.google.android.tvlauncher,", INSTALLED_HOMES,
+                        "com.gathin.tvhome"));
+    }
+
+    @Test public void aStarTakesEveryOtherHomeButNeverSettingsOrItself() {
+        assertEquals(new HashSet<>(Arrays.asList("com.tivo.hydra.app", "com.google.android.apps.tv.launcherx")),
+                HomeKeyService.redirectPackages("*", INSTALLED_HOMES, "com.gathin.tvhome"));
+    }
+
+    @Test public void anEmptyValueRedirectsNothing() {
+        assertTrue(HomeKeyService.redirectPackages("", INSTALLED_HOMES, "com.gathin.tvhome").isEmpty());
     }
 }

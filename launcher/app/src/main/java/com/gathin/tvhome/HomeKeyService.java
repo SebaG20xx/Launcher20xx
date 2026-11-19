@@ -33,7 +33,8 @@ import java.util.Set;
  * (Xiaomi sticks and boxes). Android TV 9 routes that key only to the system-image launcher, so once
  * the stock launcher is disabled the button does nothing. Every other key passes through untouched.
  *
- * With stock_home_redirect set, it also sends the stock launcher's home screen back here, for firmware that turns
+ * With stock_home_redirect set (one package, a comma-separated list, or "*" for every other HOME app), it also
+ * sends the stock launcher's home screen back here, for firmware that turns
  * that launcher on again after it was disabled (XGIMI's xrmservice does, on its own remote keys), or that cannot be
  * disabled at all, and a short press of Home opens this launcher even when the stock home is already on screen.
  *
@@ -70,8 +71,8 @@ public class HomeKeyService extends AccessibilityService {
     private BroadcastReceiver unlockReceiver;
     /** The stock launcher's HOME activities (stock_home_redirect), disabled ones included. */
     private final Set<String> stockHome = new HashSet<>();
-    /** stock_home_redirect, the stock launcher's package. */
-    private String stockHomePackage = "";
+    /** stock_home_redirect, the stock launchers' packages. */
+    private final Set<String> stockHomePackages = new HashSet<>();
     /** power_on_home: the Live TV package to send back to Home, empty when off; armed until this uptime or a key. */
     private String powerOnLiveTv = "";
     private long powerOnUntil;
@@ -202,11 +203,21 @@ public class HomeKeyService extends AccessibilityService {
         frontAppScancodes = RemoteKeys.parseFrontAppScancodes(config.appKeys);
         boolean watchFront = !frontAppKeys.isEmpty() || !frontAppScancodes.isEmpty();
         stockHome.clear();
-        stockHomePackage = config.stockHomeRedirect;
+        stockHomePackages.clear();
         if (!config.stockHomeRedirect.isEmpty()) {
-            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(config.stockHomeRedirect);
-            for (ResolveInfo ri : getPackageManager().queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS)) {
-                stockHome.add(ri.activityInfo.name);
+            Set<String> installedHomes = new HashSet<>();
+            if (config.stockHomeRedirect.contains(ANY_STOCK_HOME)) {
+                Intent anyHome = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+                for (ResolveInfo ri : getPackageManager().queryIntentActivities(anyHome, PackageManager.MATCH_DISABLED_COMPONENTS)) {
+                    installedHomes.add(ri.activityInfo.packageName);
+                }
+            }
+            stockHomePackages.addAll(redirectPackages(config.stockHomeRedirect, installedHomes, getPackageName()));
+            for (String pkg : stockHomePackages) {
+                Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(pkg);
+                for (ResolveInfo ri : getPackageManager().queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS)) {
+                    stockHome.add(ri.activityInfo.name);
+                }
             }
         }
         // power_on_home, off by default. Not with boot_to_live_tv, or with Live TV picked as the Open on start app:
@@ -451,7 +462,32 @@ public class HomeKeyService extends AccessibilityService {
         if (stockHome.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
         ResolveInfo home = getPackageManager().resolveActivity(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
-        return home != null && stockHomePackage.equals(home.activityInfo.packageName);
+        return home != null && stockHomePackages.contains(home.activityInfo.packageName);
+    }
+
+    /** stock_home_redirect entry that stands for every other installed HOME app. */
+    static final String ANY_STOCK_HOME = "*";
+
+    /** HOME handlers that are never redirected: Settings' FallbackHome shows during boot and must be left alone. */
+    static final Set<String> NEVER_REDIRECTED = new HashSet<>(java.util.Arrays.asList(
+            "com.android.settings", "com.android.tv.settings", "com.android.systemui"));
+
+    /**
+     * The packages stock_home_redirect names: one package, a comma-separated list, or "*" for every HOME app in
+     * {@code installedHomes}, which a device without ADB needs because its stock launcher cannot be disabled.
+     * This launcher and {@link #NEVER_REDIRECTED} are always left out.
+     */
+    static Set<String> redirectPackages(String value, Set<String> installedHomes, String self) {
+        Set<String> packages = new HashSet<>();
+        for (String entry : value.split(",")) {
+            String pkg = entry.trim();
+            if (pkg.isEmpty()) continue;
+            if (pkg.equals(ANY_STOCK_HOME)) packages.addAll(installedHomes);
+            else packages.add(pkg);
+        }
+        packages.remove(self);
+        packages.removeAll(NEVER_REDIRECTED);
+        return packages;
     }
 
     @Override

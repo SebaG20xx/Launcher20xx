@@ -245,13 +245,21 @@
          where the firmware hands KEYCODE_GUIDE (172) to the stock launcher and no app ever receives it. Leave empty
          to omit. -->
     <string-array name="app_keys" translatable="false">
+        <!-- kiosk: swallow the remote buttons that open the stock TV UI or system settings. -->
+        <item>KEYCODE_APP_SWITCH:ignore</item>
+        <item>KEYCODE_TV:ignore</item>
+        <item>KEYCODE_GUIDE:ignore</item>
+        <item>KEYCODE_DVR:ignore</item>
+        <item>KEYCODE_SETTINGS:ignore</item>
     </string-array>
 
     <!-- Package of the stock launcher, for TVs whose firmware turns it back on after it was disabled. XGIMI's
          com.xgimi.xrmservice does, on every one of its remote keys, power included (docs/TROUBLESHOOTING.md).
          Whenever that launcher's home screen comes up anyway, HomeKeyService (HOME_KEY_SERVICE=1) sends the TV
-         straight back here. A theme's config.json can set it too. Leave empty to omit. -->
-    <string name="stock_home_redirect" translatable="false"></string>
+         straight back here. A theme's config.json can set it too. Leave empty to omit. Several packages can be
+         listed with commas, and "*" stands for every other HOME app on the device (Settings' boot-time
+         FallbackHome excluded), for boxes without ADB where the stock launcher cannot be disabled. -->
+    <string name="stock_home_redirect" translatable="false">*</string>
 
     <!-- For TVs whose firmware opens the Live TV app (live_tv_package) by itself at every power-on, with no setting
          to change it (Changhong / Homwee boards start com.mediatek.wwtv.tvcenter from its own boot receiver, which
@@ -272,7 +280,7 @@
          there. HomeKeyService (HOME_KEY_SERVICE=1) then takes the Home key itself and opens Home on release. Needs
          key_filter, so held keys such as Volume Up/Down stop repeating (confirmed on that Philips; single presses
          still step). A theme's config.json can set it too. Off by default. -->
-    <bool name="home_long_press_home">false</bool>
+    <bool name="home_long_press_home">true</bool>
 
     <!-- Show the Solar Hijri (Shamsi) date used in Iran and Afghanistan, e.g. "27 Mehr 1405", above the
          Gregorian date. -->
