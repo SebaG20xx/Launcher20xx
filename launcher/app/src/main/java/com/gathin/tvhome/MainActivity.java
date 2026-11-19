@@ -1091,6 +1091,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        // kiosk_guard: Home is back, so the curtain comes down; keep the watchdog running and its permissions asked.
+        KioskCurtain.hide();
+        KioskGuardService.start(this);
+        KioskGuardService.requestPermissions(this);
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             recreate();

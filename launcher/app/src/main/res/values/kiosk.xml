@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- kiosk_guard: the Guardian-style watchdog that keeps this launcher in front. Off turns every part of it
+     off: the foreground watcher, its heartbeat process, the restart alarm and the boot start. -->
+<resources>
+    <bool name="kiosk_guard">true</bool>
+    <string name="kiosk_curtain_text" translatable="false">Volviendo al inicio, espere...</string>
+    <string name="kiosk_channel_name" translatable="false">Protección del inicio</string>
+    <string name="kiosk_notification_text" translatable="false">Protección del inicio activa.</string>
+    <string name="kiosk_grant_usage" translatable="false">Activa el acceso a datos de uso para Inicio</string>
+    <string name="kiosk_grant_overlay" translatable="false">Permite a Inicio mostrarse sobre otras apps</string>
+</resources>

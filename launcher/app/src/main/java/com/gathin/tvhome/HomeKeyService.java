@@ -20,6 +20,7 @@ import android.content.pm.ResolveInfo;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.ViewConfiguration;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.Toast;
 
@@ -98,6 +99,8 @@ public class HomeKeyService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         running = this;
+        // kiosk_guard: a bound accessibility service lets this process start the guard from the background.
+        KioskGuardService.start(this);
         settingsScancodes = getResources().getIntArray(R.array.settings_key_scancodes);
         // The service is directBootAware: Android 11 skips a service that is not while the user is still
         // locked at boot, writes accessibility_enabled=0 and, on TCL G03 firmware, never binds it after the
@@ -205,14 +208,7 @@ public class HomeKeyService extends AccessibilityService {
         stockHome.clear();
         stockHomePackages.clear();
         if (!config.stockHomeRedirect.isEmpty()) {
-            Set<String> installedHomes = new HashSet<>();
-            if (config.stockHomeRedirect.contains(ANY_STOCK_HOME)) {
-                Intent anyHome = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-                for (ResolveInfo ri : getPackageManager().queryIntentActivities(anyHome, PackageManager.MATCH_DISABLED_COMPONENTS)) {
-                    installedHomes.add(ri.activityInfo.packageName);
-                }
-            }
-            stockHomePackages.addAll(redirectPackages(config.stockHomeRedirect, installedHomes, getPackageName()));
+            stockHomePackages.addAll(resolveRedirectPackages(this, config.stockHomeRedirect));
             for (String pkg : stockHomePackages) {
                 Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(pkg);
                 for (ResolveInfo ri : getPackageManager().queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS)) {
@@ -350,7 +346,13 @@ public class HomeKeyService extends AccessibilityService {
         }
         // stock_home_redirect: the firmware turned the stock launcher back on and its home screen came up.
         CharSequence cls = event.getClassName();
-        if (!stockHome.isEmpty() && cls != null && stockHome.contains(cls.toString())) openHome();
+        if (!stockHome.isEmpty() && cls != null && stockHome.contains(cls.toString())) {
+            // kiosk_guard: cover the stock home until this launcher is back (an accessibility overlay needs no permission).
+            if (KioskGuardService.enabled(this)) {
+                KioskCurtain.show(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
+            }
+            openHome();
+        }
     }
 
     /** How long power_on_home stays armed after the screen turns on without a reboot. */
@@ -477,6 +479,18 @@ public class HomeKeyService extends AccessibilityService {
      * {@code installedHomes}, which a device without ADB needs because its stock launcher cannot be disabled.
      * This launcher and {@link #NEVER_REDIRECTED} are always left out.
      */
+    static Set<String> resolveRedirectPackages(Context context, String value) {
+        Set<String> installedHomes = new HashSet<>();
+        if (value.contains(ANY_STOCK_HOME)) {
+            Intent anyHome = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            for (ResolveInfo ri : context.getPackageManager()
+                    .queryIntentActivities(anyHome, PackageManager.MATCH_DISABLED_COMPONENTS)) {
+                installedHomes.add(ri.activityInfo.packageName);
+            }
+        }
+        return redirectPackages(value, installedHomes, context.getPackageName());
+    }
+
     static Set<String> redirectPackages(String value, Set<String> installedHomes, String self) {
         Set<String> packages = new HashSet<>();
         for (String entry : value.split(",")) {
