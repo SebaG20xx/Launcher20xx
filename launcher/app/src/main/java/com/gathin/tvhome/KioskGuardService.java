@@ -216,19 +216,40 @@ public class KioskGuardService extends Service {
     /**
      * MainActivity: while any of the three kiosk permissions is missing, a status panel says which, whether this TV has
      * the settings screen to grant it, and opens the next one that exists. Shown once per process, and again after
-     * the user went to one of the screens; "Después" leaves it for this process.
+     * the user went to one of the screens. Dismissing it ("No mostrar de nuevo" or Back) stores which permissions
+     * were granted, so it stays away across restarts until that changes (the helper turned off, a grant revoked).
      */
     private static boolean panelShown;
     private static boolean reshowOnReturn;
-    private static boolean dismissed;
+    private static final String PREFS = "kiosk";
+    private static final String KEY_DISMISSED_STATE = "panel_dismissed_state";
+
+    /** Granted permissions as bits: 1 accessibility helper, 2 usage access, 4 overlay. */
+    static int grantedState(Context context) {
+        return (homeKeyEnabled(context) ? 1 : 0) | (hasUsageAccess(context) ? 2 : 0)
+                | (Settings.canDrawOverlays(context) ? 4 : 0);
+    }
+
+    /** Whether the panel should come up now; pure, for the tests. */
+    static boolean shouldShowPanel(int state, int dismissedState, boolean shownThisProcess, boolean reshow) {
+        if (state == 7) return false;
+        if (state == dismissedState) return false;
+        return !shownThisProcess || reshow;
+    }
 
     static void requestPermissions(Activity activity) {
-        if (!enabled(activity) || dismissed) return;
-        if (homeKeyEnabled(activity) && hasUsageAccess(activity) && Settings.canDrawOverlays(activity)) return;
-        if (panelShown && !reshowOnReturn) return;
+        if (!enabled(activity)) return;
+        int state = grantedState(activity);
+        int dismissedState = activity.getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_DISMISSED_STATE, -1);
+        if (!shouldShowPanel(state, dismissedState, panelShown, reshowOnReturn)) return;
         panelShown = true;
         reshowOnReturn = false;
         showStatus(activity);
+    }
+
+    private static void rememberDismissed(Activity activity) {
+        activity.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putInt(KEY_DISMISSED_STATE, grantedState(activity)).apply();
     }
 
     /** The screens that grant each permission. */
@@ -309,7 +330,8 @@ public class KioskGuardService extends Service {
         AlertDialog.Builder panel = new AlertDialog.Builder(activity)
                 .setTitle(R.string.kiosk_status_title)
                 .setMessage(statusReport(activity))
-                .setNegativeButton(R.string.kiosk_later, (dialog, which) -> dismissed = true);
+                .setNegativeButton(R.string.kiosk_later, (dialog, which) -> rememberDismissed(activity))
+                .setOnCancelListener(dialog -> rememberDismissed(activity));
         if (next != null) {
             Intent screen = next;
             panel.setPositiveButton(nextLabel, (dialog, which) -> {

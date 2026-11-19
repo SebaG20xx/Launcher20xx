@@ -7,5 +7,5 @@
     <string name="kiosk_channel_name" translatable="false">Protección del inicio</string>
     <string name="kiosk_notification_text" translatable="false">Protección del inicio activa.</string>
     <string name="kiosk_status_title" translatable="false">Permisos de protección del inicio</string>
-    <string name="kiosk_later" translatable="false">Después</string>
+    <string name="kiosk_later" translatable="false">No mostrar de nuevo</string>
 </resources>
