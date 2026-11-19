@@ -1,7 +1,9 @@
 package com.gathin.tvhome;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.AlarmManager;
+import android.app.AlertDialog;
 import android.app.AppOpsManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -11,6 +13,7 @@ import android.app.Service;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
@@ -23,6 +26,7 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.Toast;
 
 import java.io.File;
@@ -212,9 +216,18 @@ public class KioskGuardService extends Service {
      * start. A TV whose settings lack the screen gets a toast instead.
      */
     private static boolean askedThisProcess;
+    private static boolean askedAccessibilityThisProcess;
 
     static void requestPermissions(Activity activity) {
-        if (!enabled(activity) || askedThisProcess) return;
+        if (!enabled(activity)) return;
+        if (!homeKeyEnabled(activity)) {
+            if (!askedAccessibilityThisProcess) {
+                askedAccessibilityThisProcess = true;
+                showAccessibilityHelp(activity);
+            }
+            return;
+        }
+        if (askedThisProcess) return;
         Intent screen;
         int message;
         if (!hasUsageAccess(activity)) {
@@ -233,6 +246,85 @@ public class KioskGuardService extends Service {
             activity.startActivity(screen);
         } catch (ActivityNotFoundException | SecurityException noSuchScreen) {
             // the toast is all this TV can get
+        }
+    }
+
+    /** HomeKeyService is bound, or on the enabled list (bound shortly). */
+    static boolean homeKeyEnabled(Context context) {
+        if (HomeKeyService.running != null) return true;
+        String enabled = Settings.Secure.getString(context.getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (enabled == null) return false;
+        ComponentName ours = new ComponentName(context, HomeKeyService.class);
+        for (String entry : enabled.split(":")) {
+            ComponentName name = ComponentName.unflattenFromString(entry.trim());
+            if (ours.equals(name)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * What Android itself reports about the accessibility helper, for a TV whose settings do not list it: whether
+     * the system knows the service at all, and which other services it lists, plus a button that tries the
+     * service's own settings page before the Accessibility list.
+     */
+    static String accessibilityReport(Context context) {
+        AccessibilityManager manager = context.getSystemService(AccessibilityManager.class);
+        ComponentName ours = new ComponentName(context, HomeKeyService.class);
+        boolean known = false;
+        StringBuilder others = new StringBuilder();
+        if (manager != null) {
+            for (AccessibilityServiceInfo info : manager.getInstalledAccessibilityServiceList()) {
+                ComponentName name = new ComponentName(info.getResolveInfo().serviceInfo.packageName,
+                        info.getResolveInfo().serviceInfo.name);
+                if (ours.equals(name)) {
+                    known = true;
+                } else {
+                    others.append("\n• ").append(info.getResolveInfo().loadLabel(context.getPackageManager()))
+                            .append(" (").append(name.getPackageName()).append(')');
+                }
+            }
+        }
+        return "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), "
+                + Build.MANUFACTURER + " " + Build.MODEL
+                + "\n\nAndroid reconoce el servicio: " + (known ? "SÍ" : "NO")
+                + "\nActivado: NO"
+                + "\nComponente: " + ours.flattenToShortString()
+                + "\n\nOtros servicios de accesibilidad en el equipo:"
+                + (others.length() == 0 ? "\n(ninguno)" : others.toString())
+                + "\n\nEn Ajustes → Accesibilidad busca \"" + context.getString(R.string.home_key_name)
+                + "\" y actívalo. Si no aparece, saca una foto a esta pantalla.";
+    }
+
+    private static void showAccessibilityHelp(Activity activity) {
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.kiosk_a11y_title)
+                .setMessage(accessibilityReport(activity))
+                .setPositiveButton(R.string.kiosk_a11y_open, (dialog, which) -> openAccessibility(activity))
+                .setNegativeButton(R.string.kiosk_a11y_later, null)
+                .show();
+    }
+
+    /** The settings action for one accessibility service's own page (public from Android 13). */
+    private static final String ACCESSIBILITY_DETAILS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS";
+    private static final String EXTRA_COMPONENT = "android.intent.extra.COMPONENT_NAME";
+
+    /** The service's own page where the TV has one (Android 13+), else the Accessibility list. */
+    static void openAccessibility(Activity activity) {
+        ComponentName ours = new ComponentName(activity, HomeKeyService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Intent details = new Intent(ACCESSIBILITY_DETAILS).putExtra(EXTRA_COMPONENT, ours.flattenToString());
+            try {
+                activity.startActivity(details);
+                return;
+            } catch (ActivityNotFoundException | SecurityException noDetailsPage) {
+                // fall through to the list
+            }
+        }
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (ActivityNotFoundException | SecurityException noScreen) {
+            Toast.makeText(activity, R.string.kiosk_a11y_title, Toast.LENGTH_LONG).show();
         }
     }
 

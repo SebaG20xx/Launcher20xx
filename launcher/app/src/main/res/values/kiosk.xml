@@ -8,4 +8,7 @@
     <string name="kiosk_notification_text" translatable="false">Protección del inicio activa.</string>
     <string name="kiosk_grant_usage" translatable="false">Activa el acceso a datos de uso para Inicio</string>
     <string name="kiosk_grant_overlay" translatable="false">Permite a Inicio mostrarse sobre otras apps</string>
+    <string name="kiosk_a11y_title" translatable="false">Falta activar \"Botón Inicio\"</string>
+    <string name="kiosk_a11y_open" translatable="false">Abrir Accesibilidad</string>
+    <string name="kiosk_a11y_later" translatable="false">Después</string>
 </resources>
