@@ -16,6 +16,8 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.net.Uri;
 import android.os.Build;
@@ -212,41 +214,114 @@ public class KioskGuardService extends Service {
     }
 
     /**
-     * MainActivity: send the user to the first missing permission, once per process, as the Guardian does at
-     * start. A TV whose settings lack the screen gets a toast instead.
+     * MainActivity: while any of the three kiosk permissions is missing, a status panel says which, whether this TV has
+     * the settings screen to grant it, and opens the next one that exists. Shown once per process, and again after
+     * the user went to one of the screens; "Después" leaves it for this process.
      */
-    private static boolean askedThisProcess;
-    private static boolean askedAccessibilityThisProcess;
+    private static boolean panelShown;
+    private static boolean reshowOnReturn;
+    private static boolean dismissed;
 
     static void requestPermissions(Activity activity) {
-        if (!enabled(activity)) return;
-        if (!homeKeyEnabled(activity)) {
-            if (!askedAccessibilityThisProcess) {
-                askedAccessibilityThisProcess = true;
-                showAccessibilityHelp(activity);
-            }
-            return;
+        if (!enabled(activity) || dismissed) return;
+        if (homeKeyEnabled(activity) && hasUsageAccess(activity) && Settings.canDrawOverlays(activity)) return;
+        if (panelShown && !reshowOnReturn) return;
+        panelShown = true;
+        reshowOnReturn = false;
+        showStatus(activity);
+    }
+
+    /** The screens that grant each permission. */
+    static Intent usageScreen() {
+        return new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+    }
+
+    static Intent overlayScreen(Context context) {
+        return new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.getPackageName()));
+    }
+
+    static Intent accessibilityScreen() {
+        return new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+    }
+
+    /**
+     * True when a real settings activity answers the intent. Some operator TV boxes leave the action to Android's
+     * own chooser, which then says no app can do it; that counts as no screen.
+     */
+    static boolean hasScreen(Context context, Intent intent) {
+        for (ResolveInfo ri : context.getPackageManager().queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
+            if (ri.activityInfo != null && !"android".equals(ri.activityInfo.packageName)) return true;
         }
-        if (askedThisProcess) return;
-        Intent screen;
-        int message;
-        if (!hasUsageAccess(activity)) {
-            screen = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
-            message = R.string.kiosk_grant_usage;
-        } else if (!Settings.canDrawOverlays(activity)) {
-            screen = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + activity.getPackageName()));
-            message = R.string.kiosk_grant_overlay;
-        } else {
-            return;
+        return false;
+    }
+
+    /** Whether Android has the accessibility helper on its installed list (the TV's settings may still hide it). */
+    static boolean accessibilityKnown(Context context) {
+        AccessibilityManager manager = context.getSystemService(AccessibilityManager.class);
+        if (manager == null) return false;
+        ComponentName ours = new ComponentName(context, HomeKeyService.class);
+        for (AccessibilityServiceInfo info : manager.getInstalledAccessibilityServiceList()) {
+            ComponentName name = new ComponentName(info.getResolveInfo().serviceInfo.packageName,
+                    info.getResolveInfo().serviceInfo.name);
+            if (ours.equals(name)) return true;
         }
-        askedThisProcess = true;
-        Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
-        try {
-            activity.startActivity(screen);
-        } catch (ActivityNotFoundException | SecurityException noSuchScreen) {
-            // the toast is all this TV can get
+        return false;
+    }
+
+    private static String line(boolean granted, String grantedWord, String missingWord, boolean screen) {
+        return granted ? grantedWord
+                : missingWord + (screen ? " (pantalla disponible)" : " (este equipo no tiene la pantalla)");
+    }
+
+    static String statusReport(Context context) {
+        boolean a11y = homeKeyEnabled(context);
+        boolean usage = hasUsageAccess(context);
+        boolean overlay = Settings.canDrawOverlays(context);
+        String label = context.getString(R.string.home_key_name);
+        return "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), "
+                + Build.MANUFACTURER + " " + Build.MODEL
+                + "\n\n1. Acceso a datos de uso: "
+                + line(usage, "CONCEDIDO", "FALTA", hasScreen(context, usageScreen()))
+                + "\n2. Mostrar sobre otras apps: "
+                + line(overlay, "CONCEDIDO", "FALTA", hasScreen(context, overlayScreen(context)))
+                + "\n3. Accesibilidad \"" + label + "\": "
+                + line(a11y, "ACTIVA", "INACTIVA", hasScreen(context, accessibilityScreen()))
+                + (a11y ? "" : (accessibilityKnown(context) ? " · Android sí la reconoce" : " · Android no la reconoce"))
+                + "\n\nCon 1 y 2, el vigilante saca al launcher de fábrica (como el Guardian)."
+                + "\nCon 3, además se bloquean Home, Recientes, TV, Guía, DVR y Ajustes del control."
+                + (a11y ? "" : "\n\nSi Accesibilidad no muestra \"" + label
+                        + "\", prueba en Ajustes → Accesibilidad → Atajo de accesibilidad → elegir servicio.");
+    }
+
+    private static void showStatus(Activity activity) {
+        Intent next = null;
+        String nextLabel = null;
+        if (!hasUsageAccess(activity) && hasScreen(activity, usageScreen())) {
+            next = usageScreen();
+            nextLabel = "Dar acceso a uso";
+        } else if (!Settings.canDrawOverlays(activity) && hasScreen(activity, overlayScreen(activity))) {
+            next = overlayScreen(activity);
+            nextLabel = "Permitir superposición";
+        } else if (!homeKeyEnabled(activity) && hasScreen(activity, accessibilityScreen())) {
+            next = accessibilityScreen();
+            nextLabel = "Abrir Accesibilidad";
         }
+        AlertDialog.Builder panel = new AlertDialog.Builder(activity)
+                .setTitle(R.string.kiosk_status_title)
+                .setMessage(statusReport(activity))
+                .setNegativeButton(R.string.kiosk_later, (dialog, which) -> dismissed = true);
+        if (next != null) {
+            Intent screen = next;
+            panel.setPositiveButton(nextLabel, (dialog, which) -> {
+                reshowOnReturn = true;
+                try {
+                    activity.startActivity(screen);
+                } catch (ActivityNotFoundException | SecurityException noScreen) {
+                    Toast.makeText(activity, R.string.kiosk_status_title, Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        panel.show();
     }
 
     /** HomeKeyService is bound, or on the enabled list (bound shortly). */
@@ -261,71 +336,6 @@ public class KioskGuardService extends Service {
             if (ours.equals(name)) return true;
         }
         return false;
-    }
-
-    /**
-     * What Android itself reports about the accessibility helper, for a TV whose settings do not list it: whether
-     * the system knows the service at all, and which other services it lists, plus a button that tries the
-     * service's own settings page before the Accessibility list.
-     */
-    static String accessibilityReport(Context context) {
-        AccessibilityManager manager = context.getSystemService(AccessibilityManager.class);
-        ComponentName ours = new ComponentName(context, HomeKeyService.class);
-        boolean known = false;
-        StringBuilder others = new StringBuilder();
-        if (manager != null) {
-            for (AccessibilityServiceInfo info : manager.getInstalledAccessibilityServiceList()) {
-                ComponentName name = new ComponentName(info.getResolveInfo().serviceInfo.packageName,
-                        info.getResolveInfo().serviceInfo.name);
-                if (ours.equals(name)) {
-                    known = true;
-                } else {
-                    others.append("\n• ").append(info.getResolveInfo().loadLabel(context.getPackageManager()))
-                            .append(" (").append(name.getPackageName()).append(')');
-                }
-            }
-        }
-        return "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), "
-                + Build.MANUFACTURER + " " + Build.MODEL
-                + "\n\nAndroid reconoce el servicio: " + (known ? "SÍ" : "NO")
-                + "\nActivado: NO"
-                + "\nComponente: " + ours.flattenToShortString()
-                + "\n\nOtros servicios de accesibilidad en el equipo:"
-                + (others.length() == 0 ? "\n(ninguno)" : others.toString())
-                + "\n\nEn Ajustes → Accesibilidad busca \"" + context.getString(R.string.home_key_name)
-                + "\" y actívalo. Si no aparece, saca una foto a esta pantalla.";
-    }
-
-    private static void showAccessibilityHelp(Activity activity) {
-        new AlertDialog.Builder(activity)
-                .setTitle(R.string.kiosk_a11y_title)
-                .setMessage(accessibilityReport(activity))
-                .setPositiveButton(R.string.kiosk_a11y_open, (dialog, which) -> openAccessibility(activity))
-                .setNegativeButton(R.string.kiosk_a11y_later, null)
-                .show();
-    }
-
-    /** The settings action for one accessibility service's own page (public from Android 13). */
-    private static final String ACCESSIBILITY_DETAILS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS";
-    private static final String EXTRA_COMPONENT = "android.intent.extra.COMPONENT_NAME";
-
-    /** The service's own page where the TV has one (Android 13+), else the Accessibility list. */
-    static void openAccessibility(Activity activity) {
-        ComponentName ours = new ComponentName(activity, HomeKeyService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Intent details = new Intent(ACCESSIBILITY_DETAILS).putExtra(EXTRA_COMPONENT, ours.flattenToString());
-            try {
-                activity.startActivity(details);
-                return;
-            } catch (ActivityNotFoundException | SecurityException noDetailsPage) {
-                // fall through to the list
-            }
-        }
-        try {
-            activity.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-        } catch (ActivityNotFoundException | SecurityException noScreen) {
-            Toast.makeText(activity, R.string.kiosk_a11y_title, Toast.LENGTH_LONG).show();
-        }
     }
 
     /** Foreground with the low-importance notification both kiosk services share. */
