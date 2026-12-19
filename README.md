@@ -6,7 +6,7 @@ Es un fork de [CleanYourTV](https://github.com/Gathin23/cleanyourtv), de Gathin.
 
 ## Descarga
 
-El APK firmado está en [Releases](https://github.com/SebaG20xx/launcher20xx/releases). Se instala como su propia app (`com.sebag20xx.launcher20xx`), así que puede convivir con el launcher original de CleanYourTV.
+El APK firmado está en [Releases](https://github.com/SebaG20xx/launcher20xx/releases). Se instala con su propio nombre de paquete (`com.sebag20xx.launcher20xx`), distinto del de CleanYourTV.
 
 Huella SHA-256 del certificado con que se firman los releases:
 
@@ -14,19 +14,17 @@ Huella SHA-256 del certificado con que se firman los releases:
 1B:78:60:98:66:B4:B3:08:70:C6:64:2C:9D:EB:21:BF:DD:C8:36:AC:2C:A2:1B:C8:FF:28:B5:FB:AD:AD:BF:62
 ```
 
-Los APK anteriores al primer release estaban firmados con una llave de desarrollo. Si tienes uno de esos instalado, desinstálalo antes de instalar el release.
-
 ## Qué cambia respecto del original
 
 Todo el launcher de CleanYourTV sigue ahí. Lo que agrega este fork:
 
-- **Vigilante del inicio (`kiosk_guard`).** Un servicio en primer plano revisa cada 350 ms qué app está al frente, usando el acceso a datos de uso. Si es un launcher de fábrica, pone una cortina negra encima ("Volviendo al inicio, espere...") y abre launcher20xx. Después de cada detección revisa cada 150 ms durante 30 segundos.
+- **Vigilante del inicio (`kiosk_guard`).** Un servicio en primer plano revisa cada 350 ms qué app está al frente, usando el acceso a datos de uso. Si es otro launcher, pone una cortina negra encima ("Volviendo al inicio, espere...") y abre launcher20xx. Después de cada detección revisa cada 150 ms durante 30 segundos.
 - **El vigilante se levanta solo.** Un segundo servicio, en otro proceso, lo reinicia si deja de responder. Una alarma lo revisa cada 90 segundos y al encender el equipo, y si el servicio se cae por un error, deja programado su reinicio.
 - **Redirección de cualquier inicio.** `stock_home_redirect` acepta varios paquetes separados por coma, o `*` para todos los launchers instalados menos este. Sirve en boxes sin ADB, donde el launcher de fábrica no se puede desactivar.
-- **Botones del control bloqueados.** Recientes, TV, Guía, DVR y Ajustes no hacen nada. Home siempre abre launcher20xx, aunque se mantenga presionado.
+- **Botones del control bloqueados.** Recientes, TV, Guía, DVR y Ajustes no hacen nada. Home siempre abre launcher20xx, aunque se mantenga presionado. Esto requiere que el servicio de accesibilidad de launcher20xx esté activado.
 - **Biblioteca de apps activada,** con su botón en la barra superior, para agregar y quitar apps del inicio sin tocar la configuración.
 - **Panel de permisos.** Al abrir el launcher se muestra qué permisos faltan y lleva a la pantalla de ajustes de cada uno. Si el TV no tiene alguna de esas pantallas, lo indica y sigue con las demás. Al cerrarlo no vuelve a aparecer hasta que cambie algún permiso.
-- **Servicio de accesibilidad declarado como el del launcher Guardian.** Algunos boxes solo listan en Ajustes los servicios de accesibilidad declarados de esa forma.
+- **Servicio de accesibilidad visible en más boxes.** El servicio declara una pantalla de ajustes y eventos de cambio de ventana. Algunos boxes no muestran en Ajustes los servicios de accesibilidad que no declaran esos datos.
 
 ## Instalación
 
@@ -82,4 +80,4 @@ MIT, la misma del proyecto original. El copyright de CleanYourTV es de Gathin, y
 
 La fuente Outfit usa la SIL Open Font License 1.1 ([`launcher/FONT-LICENSE-OFL.txt`](launcher/FONT-LICENSE-OFL.txt)). Las imágenes de Halloween vienen de Fluent Emoji de Microsoft, con licencia MIT ([`launcher/ICONS-LICENSE-FLUENT-EMOJI.txt`](launcher/ICONS-LICENSE-FLUENT-EMOJI.txt)).
 
-CleanYourTV es un nombre del proyecto original. Este fork lo menciona solo para decir de dónde viene.
+El nombre CleanYourTV es del proyecto original. Aquí aparece solo para indicar de dónde viene este fork.
