@@ -14,7 +14,24 @@ android {
         minSdk 26
         targetSdk 34
         versionCode 14
-        versionName '3.5'
+        versionName '3.5-20xx.1'
+    }
+
+    // launcher20xx: release key kept outside the repo. ~/.gradle/gradle.properties sets launcher20xxSigning to a
+    // properties file with storeFile, storePassword, keyAlias and keyPassword. Without it, release falls back to
+    // the debug key as upstream does.
+    def signingFile = providers.gradleProperty('launcher20xxSigning').map { file(it) }.getOrNull()
+    if (signingFile != null && signingFile.exists()) {
+        def signing = new Properties()
+        signingFile.withInputStream { signing.load(it) }
+        signingConfigs {
+            release {
+                storeFile file(signing.storeFile)
+                storePassword signing.storePassword
+                keyAlias signing.keyAlias
+                keyPassword signing.keyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -23,8 +40,8 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // Sideloaded over ADB, never published: sign with the debug key so it installs over a debug build.
-            signingConfig signingConfigs.debug
+            // launcher20xx's own release key when configured (see signingConfigs above), else the debug key.
+            signingConfig signingConfigs.findByName('release') ?: signingConfigs.debug
         }
     }
 
