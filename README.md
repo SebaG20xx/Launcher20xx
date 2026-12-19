@@ -1,6 +1,6 @@
 # launcher20xx
 
-Launcher en modo kiosco para TV boxes con Android TV. Reemplaza la pantalla de inicio del fabricante y no deja volver a ella: si el sistema o un botón del control abre el launcher de fábrica, launcher20xx lo tapa y vuelve a su propio inicio.
+Launcher en modo kiosco para TV boxes con Android TV, pensado para equipos sin ADB. Reemplaza la pantalla de inicio del fabricante y no deja volver a ella: si el sistema o un botón del control abre el launcher de fábrica, launcher20xx lo tapa y vuelve a su propio inicio.
 
 Es un fork de [CleanYourTV](https://github.com/Gathin23/cleanyourtv), de Gathin. launcher20xx es un proyecto independiente y no oficial: no lo hace ni lo revisa el equipo de CleanYourTV, y los problemas de este fork no van a su repositorio.
 
@@ -30,12 +30,9 @@ Todo el launcher de CleanYourTV sigue ahí. Lo que agrega este fork:
 
 ## Instalación
 
-1. Instala el APK, desde un pendrive con un explorador de archivos o por ADB:
+Todo se hace con el control remoto, sin ADB.
 
-   ```
-   adb install launcher20xx-3.5-20xx.1.apk
-   ```
-
+1. Instala [SAI (Split APKs Installer)](https://github.com/aefyr/SAI) y, desde SAI, instala el APK de launcher20xx (desde un pendrive o descargado en el mismo box). Usa SAI en vez de abrir el APK desde un explorador de archivos: en Android 13 y posteriores, una app instalada de esa forma queda con "ajustes restringidos" y Android no deja activar su servicio de accesibilidad.
 2. Abre launcher20xx y, cuando Android pregunte, elígelo como pantalla de inicio predeterminada.
 3. En el panel de permisos, concede los tres:
    - **Acceso a datos de uso:** con este el vigilante sabe qué app está al frente.
@@ -44,17 +41,9 @@ Todo el launcher de CleanYourTV sigue ahí. Lo que agrega este fork:
 
    El vigilante funciona con los dos primeros aunque el box esconda los servicios de accesibilidad.
 
-4. Si tienes ADB, puedes además desactivar el launcher de fábrica. El [README original](README.original.md#doing-it-by-hand) explica cómo hacerlo y cómo revertirlo.
+## Desinstalar
 
-## Cómo salir del modo kiosco
-
-Con los botones bloqueados no hay forma de llegar a Ajustes desde el control. Para sacar el launcher usa ADB:
-
-```
-adb uninstall com.sebag20xx.launcher20xx
-```
-
-Si desactivaste el launcher de fábrica, vuelve a activarlo con los pasos de restauración del [README original](README.original.md#restoring-your-tv).
+En Ajustes del sistema, entra a Apps, elige launcher20xx y desinstálalo. El box vuelve a su launcher de fábrica.
 
 ## Configuración
 
